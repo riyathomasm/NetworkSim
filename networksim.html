@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <title>Network Topology Builder &amp; Debugger</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            height: 100%;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            color: white;
+            overflow-x: hidden;
+        }
+
+        .header {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 1rem;
+            text-align: center;
+            border-bottom: 2px solid #4a90e2;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .level-info {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 1rem;
+            margin: 1rem;
+            border-radius: 10px;
+            border-left: 5px solid #4a90e2;
+        }
+
+        .game-container {
+            display: flex;
+            height: calc(100vh - 200px);
+            gap: 1rem;
+            padding: 1rem;
+        }
+
+        .sidebar {
+            width: 300px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            padding: 1rem;
+            backdrop-filter: blur(10px);
+        }
+
+        .devices-panel {
+            margin-bottom: 2rem;
+        }
+
+        .device-item {
+            display: flex;
+            align-items: center;
+            padding: 0.5rem;
+            margin: 0.5rem 0;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            user-select: none;
+        }
+
+        .device-item:hover:not(.disabled) {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateX(5px);
+        }
+
+        .device-item.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .device-item.selected {
+            background: rgba(74, 144, 226, 0.5);
+            border: 2px solid #4a90e2;
+        }
+
+        .device-icon {
+            width: 30px;
+            height: 30px;
+            margin-right: 0.5rem;
+            border-radius: 3px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: white;
+        }
+
+        .hub-icon { 
+            background: #ff6b6b; 
+        }
+        .switch-icon { 
+            background: #4ecdc4; 
+        }
+        .router-icon { 
+            background: #45b7d1; 
+        }
+
+        .metrics-panel {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 1rem;
+            border-radius: 5px;
+            margin-bottom: 1rem;
+        }
+
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            margin: 0.5rem 0;
+            align-items: center;
+        }
+
+        .metric-bar {
+            width: 100px;
+            height: 10px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .metric-fill {
+            height: 100%;
+            transition: width 0.5s ease;
+            border-radius: 5px;
+        }
+
+        .speed-fill { 
+            background: #4ecdc4; 
+        }
+        .collision-fill { 
+            background: #ff6b6b; 
+        }
+        .security-fill { 
+            background: #45b7d1; 
+        }
+
+        .canvas-container {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #networkCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .btn {
+            padding: 0.5rem 1rem;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            text-align: center;
+            font-family: inherit;
+        }
+
+        .btn-primary {
+            background: #4a90e2;
+            color: white;
+        }
+
+        .btn-success {
+            background: #27ae60;
+            color: white;
+        }
+
+        .btn-warning {
+            background: #f39c12;
+            color: white;
+        }
+
+        .btn-info {
+            background: #17a2b8;
+            color: white;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .message-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .message-content {
+            background: rgba(30, 60, 114, 0.95);
+            padding: 2rem;
+            border-radius: 10px;
+            text-align: center;
+            max-width: 500px;
+            border: 2px solid #4a90e2;
+        }
+
+        .mode-indicator {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 0.5rem;
+            border-radius: 5px;
+            margin-bottom: 1rem;
+            text-align: center;
+            font-size: 0.9rem;
+        }
+
+        .instructions {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 0.8rem;
+            border-radius: 5px;
+            margin-bottom: 1rem;
+            font-size: 0.85rem;
+            line-height: 1.4;
+        }
+
+        @media screen and (max-width: 768px) {
+            .game-container {
+                flex-direction: column;
+                height: auto;
+            }
+            
+            .sidebar {
+                width: 100%;
+            }
+            
+            .header h1 {
+                font-size: 1.8rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <header class="header">
+            <h1>🌐 Network Topology Builder &amp; Debugger</h1>
+            <p>Master networking fundamentals through interactive puzzles</p>
+        </header>
+
+        <section class="level-info" id="levelInfo">
+            <h3>Level 1: The Hub Hurdle</h3>
+            <p>Connect the computers to the server using the available hub. Watch the performance metrics!</p>
+        </section>
+
+        <div class="game-container">
+            <aside class="sidebar">
+                <div class="mode-indicator" id="modeIndicator">
+                    Click a device to place it
+                </div>
+
+                <section class="devices-panel">
+                    <h3>Available Devices</h3>
+                    <div class="device-item" data-device="hub" id="hubDevice">
+                        <div class="device-icon hub-icon">H</div>
+                        <span>Hub</span>
+                    </div>
+                    <div class="device-item disabled" data-device="switch" id="switchDevice">
+                        <div class="device-icon switch-icon">S</div>
+                        <span>Switch</span>
+                    </div>
+                    <div class="device-item disabled" data-device="router" id="routerDevice">
+                        <div class="device-icon router-icon">R</div>
+                        <span>Router</span>
+                    </div>
+                </section>
+
+                <div class="instructions">
+                    <strong>How to use:</strong><br>
+                    1. Click a device to select it<br>
+                    2. Click on canvas to place<br>
+                    3. Right-click devices to connect<br>
+                    4. Start simulation to test
+                </div>
+
+                <section class="metrics-panel">
+                    <h3>Network Performance</h3>
+                    <div class="metric">
+                        <span>Speed:</span>
+                        <div class="metric-bar">
+                            <div class="metric-fill speed-fill" id="speedMetric" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                    <div class="metric">
+                        <span>Collisions:</span>
+                        <div class="metric-bar">
+                            <div class="metric-fill collision-fill" id="collisionMetric" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                    <div class="metric">
+                        <span>Security:</span>
+                        <div class="metric-bar">
+                            <div class="metric-fill security-fill" id="securityMetric" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <nav class="controls">
+                    <button type="button" class="btn btn-primary" onclick="startSimulation()">Start Simulation</button>
+                    <button type="button" class="btn btn-info" onclick="autoConnect()">Auto Connect</button>
+                    <button type="button" class="btn btn-warning" onclick="clearNetwork()">Clear All</button>
+                    <button type="button" class="btn btn-success" onclick="nextLevel()" id="nextBtn" style="display: none;">Next Level</button>
+                </nav>
+            </aside>
+
+            <section class="canvas-container">
+                <canvas id="networkCanvas"></canvas>
+            </section>
+        </div>
+    </main>
+
+    <div class="message-overlay" id="messageOverlay" role="dialog" aria-modal="true">
+        <div class="message-content">
+            <h3 id="messageTitle"></h3>
+            <p id="messageText"></p>
+            <button type="button" class="btn btn-primary" onclick="hideMessage()">Continue</button>
+        </div>
+    </div>
+
+    <script>
+        'use strict';
+        
+        class NetworkSimulator {
+            constructor() {
+                this.canvas = document.getElementById('networkCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.devices = [];
+                this.connections = [];
+                this.packets = [];
+                this.currentLevel = 1;
+                this.selectedDevice = null;
+                this.isDragging = false;
+                this.simulation = null;
+                this.mode = 'place';
+                this.connectingFrom = null;
+                this.animationFrame = null;
+                
+                this.setupCanvas();
+                this.setupEventListeners();
+                this.initializeLevel();
+            }
+
+            setupCanvas() {
+                const resizeCanvas = () => {
+                    const container = this.canvas.parentElement;
+                    if (container) {
+                        this.canvas.width = container.offsetWidth;
+                        this.canvas.height = container.offsetHeight;
+                        this.draw();
+                    }
+                };
+                
+                window.addEventListener('resize', resizeCanvas);
+                setTimeout(resizeCanvas, 100);
+            }
+
+            setupEventListeners() {
+                const deviceItems = document.querySelectorAll('.device-item');
+                deviceItems.forEach(item => {
+                    item.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        if (!item.classList.contains('disabled')) {
+                            this.selectedDevice = item.dataset.device;
+                            this.mode = 'place';
+                            deviceItems.forEach(d => d.classList.remove('selected'));
+                            item.classList.add('selected');
+                            this.updateModeIndicator();
+                        }
+                    });
+                });
+
+                this.canvas.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    this.handleCanvasClick(e);
+                });
+                
+                this.canvas.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    this.handleRightClick(e);
+                });
+                
+                this.canvas.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    this.handleMouseDown(e);
+                });
+                
+                this.canvas.addEventListener('mousemove', (e) => {
+                    this.handleMouseMove(e);
+                });
+                
+                this.canvas.addEventListener('mouseup', (e) => {
+                    this.handleMouseUp(e);
+                });
+            }
+
+            updateModeIndicator() {
+                const indicator = document.getElementById('modeIndicator');
+                if (!indicator) return;
+                
+                if (this.mode === 'place' && this.selectedDevice) {
+                    indicator.textContent = 'Placing ' + this.selectedDevice + ' - Click on canvas';
+                } else if (this.mode === 'connect') {
+                    indicator.textContent = 'Right-click devices to connect them';
+                } else {
+                    indicator.textContent = 'Click a device to place it';
+                }
+            }
+
+            initializeLevel() {
+                this.clearAll();
+                
+                switch(this.currentLevel) {
+                    case 1:
+                        this.setupLevel1();
+                        break;
+                    case 2:
+                        this.setupLevel2();
+                        break;
+                    case 3:
+                        this.setupLevel3();
+                        break;
+                    case 4:
+                        this.setupLevel4();
+                        break;
+                }
+            }
+
+            setupLevel1() {
+                const levelInfo = document.getElementById('levelInfo');
+                if (levelInfo) {
+                    levelInfo.innerHTML = '<h3>Level 1: The Hub Hurdle</h3><p>Connect 4 computers to the server using a hub. Notice the performance issues!</p>';
+                }
+                
+                this.addFixedDevice('computer', 150, 100, 'PC-1', '192.168.1.10');
+                this.addFixedDevice('computer', 250, 100, 'PC-2', '192.168.1.11');
+                this.addFixedDevice('computer', 150, 200, 'PC-3', '192.168.1.12');
+                this.addFixedDevice('computer', 250, 200, 'PC-4', '192.168.1.13');
+                this.addFixedDevice('server', 450, 150, 'Server', '192.168.1.1');
+
+                this.enableDevice('hub');
+                this.updateModeIndicator();
+            }
+
+            setupLevel2() {
+                const levelInfo = document.getElementById('levelInfo');
+                if (levelInfo) {
+                    levelInfo.innerHTML = '<h3>Level 2: The Switch Solution</h3><p>Replace the hub with a switch to eliminate collisions and improve performance!</p>';
+                }
+                
+                this.setupLevel1();
+                this.enableDevice('switch');
+            }
+
+            setupLevel3() {
+                const levelInfo = document.getElementById('levelInfo');
+                if (levelInfo) {
+                    levelInfo.innerHTML = '<h3>Level 3: Connecting Subnets</h3><p>Connect Marketing (192.168.1.x) and Accounting (192.168.2.x) departments!</p>';
+                }
+                
+                this.addFixedDevice('computer', 100, 120, 'Marketing-1', '192.168.1.10');
+                this.addFixedDevice('computer', 200, 120, 'Marketing-2', '192.168.1.11');
+                this.addFixedDevice('server', 150, 60, 'Mkt Server', '192.168.1.1');
+
+                this.addFixedDevice('computer', 400, 280, 'Accounting-1', '192.168.2.10');
+                this.addFixedDevice('computer', 500, 280, 'Accounting-2', '192.168.2.11');
+                this.addFixedDevice('server', 450, 340, 'Acc Server', '192.168.2.1');
+
+                this.enableDevice('switch');
+                this.enableDevice('router');
+            }
+
+            setupLevel4() {
+                const levelInfo = document.getElementById('levelInfo');
+                if (levelInfo) {
+                    levelInfo.innerHTML = '<h3>Level 4: The Internet Gateway</h3><p>Connect your network to the internet using a router as the gateway!</p>';
+                }
+                
+                this.addFixedDevice('computer', 150, 200, 'PC-1', '192.168.1.10');
+                this.addFixedDevice('computer', 250, 200, 'PC-2', '192.168.1.11');
+                this.addFixedDevice('server', 200, 150, 'Local Server', '192.168.1.1');
+                this.addFixedDevice('internet', 500, 100, 'Internet', '8.8.8.8');
+
+                this.enableDevice('switch');
+                this.enableDevice('router');
+            }
+
+            enableDevice(deviceType) {
+                const device = document.getElementById(deviceType + 'Device');
+                if (device) {
+                    device.classList.remove('disabled');
+                }
+            }
+
+            addFixedDevice(type, x, y, name, ip) {
+                this.devices.push({
+                    type: type,
+                    x: x,
+                    y: y,
+                    name: name || '',
+                    ip: ip || '',
+                    id: Date.now() + Math.random(),
+                    subnet: this.getSubnet(ip),
+                    fixed: true
+                });
+                this.draw();
+            }
+
+            addDevice(type, x, y, name, ip) {
+                if (!name) {
+                    name = type.charAt(0).toUpperCase() + type.slice(1);
+                }
+                
+                this.devices.push({
+                    type: type,
+                    x: x,
+                    y: y,
+                    name: name,
+                    ip: ip || '',
+                    id: Date.now() + Math.random(),
+                    subnet: this.getSubnet(ip),
+                    fixed: false
+                });
+                this.draw();
+            }
+
+            getSubnet(ip) {
+                if (!ip) return '';
+                const parts = ip.split('.');
+                if (parts.length >= 3) {
+                    return parts.slice(0, 3).join('.') + '.0/24';
+                }
+                return '';
+            }
+
+            handleCanvasClick(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+
+                if (this.selectedDevice && this.mode === 'place') {
+                    if (this.canPlaceDevice(this.selectedDevice, x, y)) {
+                        this.addDevice(this.selectedDevice, x, y);
+                        this.selectedDevice = null;
+                        this.mode = 'connect';
+                        const deviceItems = document.querySelectorAll('.device-item');
+                        deviceItems.forEach(d => d.classList.remove('selected'));
+                        this.updateModeIndicator();
+                    }
+                }
+            }
+
+            handleRightClick(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+
+                const device = this.getDeviceAt(x, y);
+                if (device) {
+                    if (this.connectingFrom === null) {
+                        this.connectingFrom = device;
+                        this.mode = 'connect';
+                        this.updateModeIndicator();
+                    } else {
+                        if (this.connectingFrom.id !== device.id) {
+                            this.connectDevices(this.connectingFrom, device);
+                        }
+                        this.connectingFrom = null;
+                        this.updateModeIndicator();
+                    }
+                }
+            }
+
+            connectDevices(device1, device2) {
+                const exists = this.connections.some(conn => 
+                    (conn.device1 === device1.id && conn.device2 === device2.id) ||
+                    (conn.device1 === device2.id && conn.device2 === device1.id)
+                );
+
+                if (!exists) {
+                    this.connections.push({
+                        device1: device1.id,
+                        device2: device2.id,
+                        active: true
+                    });
+                    this.draw();
+                }
+            }
+
+            canPlaceDevice(deviceType, x, y) {
+                return !this.devices.some(device => {
+                    const distance = Math.sqrt((device.x - x) * (device.x - x) + (device.y - y) * (device.y - y));
+                    return distance < 70;
+                });
+            }
+
+            handleMouseDown(e) {
+                if (e.button !== 0) return;
+                
+                const rect = this.canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+
+                const device = this.getDeviceAt(x, y);
+                if (device && !device.fixed) {
+                    this.isDragging = true;
+                    this.dragDevice = device;
+                    this.dragOffset = { x: x - device.x, y: y - device.y };
+                    this.canvas.style.cursor = 'move';
+                }
+            }
+
+            handleMouseMove(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+
+                if (this.isDragging && this.dragDevice) {
+                    this.dragDevice.x = x - this.dragOffset.x;
+                    this.dragDevice.y = y - this.dragOffset.y;
+                    
+                    this.dragDevice.x = Math.max(30, Math.min(this.canvas.width - 30, this.dragDevice.x));
+                    this.dragDevice.y = Math.max(30, Math.min(this.canvas.height - 30, this.dragDevice.y));
+                    
+                    this.draw();
+                } else {
+                    const device = this.getDeviceAt(x, y);
+                    if (device && !device.fixed) {
+                        this.canvas.style.cursor = 'move';
+                    } else if (this.selectedDevice && this.mode === 'place') {
+                        this.canvas.style.cursor = 'crosshair';
+                    } else {
+                        this.canvas.style.cursor = 'default';
+                    }
+                }
+            }
+
+            handleMouseUp(e) {
+                this.isDragging = false;
+                this.dragDevice = null;
+                this.canvas.style.cursor = 'default';
+            }
+
+            getDeviceAt(x, y) {
+                return this.devices.find(device => {
+                    const distance = Math.sqrt((device.x - x) * (device.x - x) + (device.y - y) * (device.y - y));
+                    return distance < 30;
+                });
+            }
+
+            draw() {
+                if (!this.ctx || !this.canvas) return;
+                
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                this.connections.forEach(connection => {
+                    this.drawConnection(connection);
+                });
+
+                this.devices.forEach(device => {
+                    this.drawDevice(device);
+                });
+
+                this.packets.forEach(packet => {
+                    this.drawPacket(packet);
+                });
+
+                if (this.connectingFrom) {
+                    this.ctx.setLineDash([5, 5]);
+                    this.ctx.strokeStyle = '#ffd700';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.beginPath();
+                    this.ctx.arc(this.connectingFrom.x, this.connectingFrom.y, 35, 0, 2 * Math.PI);
+                    this.ctx.stroke();
+                    this.ctx.setLineDash([]);
+                }
+            }
+
+            drawDevice(device) {
+                const colors = {
+                    computer: '#8e44ad',
+                    server: '#e67e22',
+                    internet: '#2c3e50',
+                    hub: '#ff6b6b',
+                    switch: '#4ecdc4',
+                    router: '#45b7d1'
+                };
+
+                const symbols = {
+                    computer: '💻',
+                    server: '🖥️',
+                    internet: '🌐',
+                    hub: 'H',
+                    switch: 'S',
+                    router: 'R'
+                };
+
+                this.ctx.fillStyle = colors[device.type] || '#666';
+                this.ctx.beginPath();
+                this.ctx.arc(device.x, device.y, 25, 0, 2 * Math.PI);
+                this.ctx.fill();
+
+                this.ctx.strokeStyle = device.fixed ? '#ccc' : '#fff';
+                this.ctx.lineWidth = device.fixed ? 1 : 2;
+                this.ctx.stroke();
+
+                this.ctx.fillStyle = '#fff';
+                this.ctx.font = '16px Arial';
+                this.ctx.textAlign = 'center';
+                this.ctx.fillText(symbols[device.type] || '?', device.x, device.y + 5);
+
+                this.ctx.fillStyle = '#fff';
+                this.ctx.font = '10px Arial';
+                this.ctx.fillText(device.name, device.x, device.y - 35);
+                
+                if (device.ip) {
+                    this.ctx.font = '8px Arial';
+                    this.ctx.fillText(device.ip, device.x, device.y + 40);
+                }
+            }
+
+            drawConnection(connection) {
+                const device1 = this.devices.find(d => d.id === connection.device1);
+                const device2 = this.devices.find(d => d.id === connection.device2);
+
+                if (device1 && device2) {
+                    this.ctx.strokeStyle = connection.active ? '#27ae60' : '#95a5a6';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(device1.x, device1.y);
+                    this.ctx.lineTo(device2.x, device2.y);
+                    this.ctx.stroke();
+                }
+            }
+
+            drawPacket(packet) {
+                this.ctx.fillStyle = packet.collision ? '#ff6b6b' : '#ffeb3b';
+                this.ctx.beginPath();
+                this.ctx.arc(packet.x, packet.y, 4, 0, 2 * Math.PI);
+                this.ctx.fill();
+                
+                if (packet.collision) {
+                    this.ctx.strokeStyle = '#ff6b6b';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.beginPath();
+                    this.ctx.arc(packet.x, packet.y, 8, 0, 2 * Math.PI);
+                    this.ctx.stroke();
+                }
+            }
+
+            autoConnect() {
+                const networkDevices = this.devices.filter(d => ['hub', 'switch', 'router'].includes(d.type));
+                const endDevices = this.devices.filter(d => ['computer', 'server', 'internet'].includes(d.type));
+                
+                if (networkDevices.length === 0) {
+                    this.showMessage('No Network Device', 'Please place a hub, switch, or router first!');
+                    return;
+                }
+
+                const networkDevice = networkDevices[0];
+                
+                endDevices.forEach(device => {
+                    this.connectDevices(networkDevice, device);
+                });
+
+                this.showMessage('Auto-Connected', 'All devices have been connected to the network device!');
+            }
+
+            startSimulation() {
+                this.stopSimulation();
+                
+                if (!this.validateNetwork()) {
+                    this.showMessage('Invalid Network', 'Please connect devices properly before starting the simulation. Use Auto Connect if needed.');
+                    return;
+                }
+
+                this.packets = [];
+                this.simulation = setInterval(() => {
+                    this.updateSimulation();
+                }, 100);
+                
+                setTimeout(() => {
+                    this.generateTraffic();
+                }, 500);
+            }
+
+            validateNetwork() {
+                const networkDevices = this.devices.filter(d => ['hub', 'switch', 'router'].includes(d.type));
+                const endDevices = this.devices.filter(d => ['computer', 'server', 'internet'].includes(d.type));
+                
+                if (networkDevices.length === 0 || endDevices.length === 0) {
+                    return false;
+                }
+
+                const networkDevice = networkDevices[0];
+                const connectedDevices = this.connections.filter(conn => 
+                    conn.device1 === networkDevice.id || conn.device2 === networkDevice.id
+                ).length;
+
+                return connectedDevices >= 2;
+            }
+
+            updateSimulation() {
+                this.packets = this.packets.filter(packet => {
+                    packet.progress += 0.03;
+                    
+                    if (packet.progress >= 1) {
+                        return false;
+                    }
+                    
+                    const startDevice = this.devices.find(d => d.id === packet.start);
+                    const endDevice = this.devices.find(d => d.id === packet.end);
+                    
+                    if (startDevice && endDevice) {
+                        packet.x = startDevice.x + (endDevice.x - startDevice.x) * packet.progress;
+                        packet.y = startDevice.y + (endDevice.y - startDevice.y) * packet.progress;
+                    }
+                    
+                    return true;
+                });
+
+                this.updateMetrics();
+                this.draw();
+            }
+
+            generateTraffic() {
+                if (!this.simulation) return;
+
+                const endDevices = this.devices.filter(d => ['computer', 'server'].includes(d.type));
+                const networkDevices = this.devices.filter(d => ['hub', 'switch', 'router'].includes(d.type));
+
+                if (endDevices.length < 2 || networkDevices.length === 0) return;
+
+                const networkDevice = networkDevices[0];
+                
+                setTimeout(() => {
+                    if (this.simulation) {
+                        const source = endDevices[Math.floor(Math.random() * endDevices.length)];
+                        this.sendPacket(source, networkDevice);
+                        this.generateTraffic();
+                    }
+                }, 800 + Math.random() * 400);
+            }
+
+            sendPacket(source, networkDevice) {
+                const packet = {
+                    id: Date.now() + Math.random(),
+                    start: source.id,
+                    end: networkDevice.id,
+                    x: source.x,
+                    y: source.y,
+                    progress: 0,
+                    collision: networkDevice.type === 'hub' && this.packets.length > 0 && Math.random() < 0.4
+                };
+
+                this.packets.push(packet);
+
+                setTimeout(() => {
+                    const returnPacket = {
+                        id: Date.now() + Math.random(),
+                        start: networkDevice.id,
+                        end: source.id,
+                        x: networkDevice.x,
+                        y: networkDevice.y,
+                        progress: 0,
+                        collision: packet.collision
+                    };
+                    this.packets.push(returnPacket);
+                }, 600);
+            }
+
+            updateMetrics() {
+                const networkDevices = this.devices.filter(d => ['hub', 'switch', 'router'].includes(d.type));
+                
+                if (networkDevices.length === 0) {
+                    this.resetMetrics();
+                    return;
+                }
+
+                const networkDevice = networkDevices[0];
+                let speed = 0, collisions = 0, security = 0;
+
+                switch (networkDevice.type) {
+                    case 'hub':
+                        speed = 25;
+                        collisions = 75;
+                        security = 10;
+                        break;
+                    case 'switch':
+                        speed = 95;
+                        collisions = 5;
+                        security = 40;
+                        break;
+                    case 'router':
+                        speed = 90;
+                        collisions = 0;
+                        security = 95;
+                        break;
+                }
+
+                const speedMetric = document.getElementById('speedMetric');
+                const collisionMetric = document.getElementById('collisionMetric');
+                const securityMetric = document.getElementById('securityMetric');
+
+                if (speedMetric) speedMetric.style.width = speed + '%';
+                if (collisionMetric) collisionMetric.style.width = collisions + '%';
+                if (securityMetric) securityMetric.style.width = security + '%';
+
+                this.checkLevelCompletion(networkDevice, speed, collisions, security);
+            }
+
+            checkLevelCompletion(networkDevice, speed, collisions, security) {
+                const nextBtn = document.getElementById('nextBtn');
+                if (!nextBtn || nextBtn.style.display !== 'none') {
+                    return;
+                }
+
+                let completed = false;
+                let message = '';
+
+                switch (this.currentLevel) {
+                    case 1:
+                        if (networkDevice.type === 'hub' && this.validateNetwork()) {
+                            completed = true;
+                            message = 'Notice the high collision rate and poor performance! Hubs create a single collision domain where all devices compete for bandwidth. Ready for Level 2?';
+                        }
+                        break;
+                    case 2:
+                        if (networkDevice.type === 'switch' && this.validateNetwork()) {
+                            completed = true;
+                            message = 'Excellent! The switch creates separate collision domains for each port, eliminating collisions and providing dedicated bandwidth. Much better performance!';
+                        }
+                        break;
+                    case 3:
+                        if (networkDevice.type === 'router' && this.validateNetwork()) {
+                            const subnets = new Set(this.devices.filter(d => d.subnet).map(d => d.subnet));
+                            if (subnets.size > 1) {
+                                completed = true;
+                                message = 'Perfect! Only routers can connect different subnets by operating at Layer 3 (Network Layer) using IP addresses!';
+                            }
+                        }
+                        break;
+                    case 4:
+                        if (networkDevice.type === 'router' && this.validateNetwork()) {
+                            const hasInternet = this.devices.some(d => d.type === 'internet');
+                            if (hasInternet) {
+                                completed = true;
+                                message = 'Congratulations! You have completed all levels and mastered the basics of network topology!';
+                            }
+                        }
+                        break;
+                }
+
+                if (completed) {
+                    setTimeout(() => {
+                        this.showMessage('Level Complete!', message);
+                        if (this.currentLevel < 4) {
+                            nextBtn.style.display = 'block';
+                        }
+                    }, 2000);
+                }
+            }
+
+            stopSimulation() {
+                if (this.simulation) {
+                    clearInterval(this.simulation);
+                    this.simulation = null;
+                }
+            }
+
+            clearAll() {
+                this.devices = [];
+                this.connections = [];
+                this.packets = [];
+                this.connectingFrom = null;
+                this.stopSimulation();
+                this.resetMetrics();
+                this.draw();
+            }
+
+            clearNetwork() {
+                this.devices = this.devices.filter(d => d.fixed);
+                this.connections = [];
+                this.packets = [];
+                this.connectingFrom = null;
+                this.stopSimulation();
+                this.resetMetrics();
+                this.draw();
+            }
+
+            resetMetrics() {
+                const speedMetric = document.getElementById('speedMetric');
+                const collisionMetric = document.getElementById('collisionMetric');
+                const securityMetric = document.getElementById('securityMetric');
+
+                if (speedMetric) speedMetric.style.width = '0%';
+                if (collisionMetric) collisionMetric.style.width = '0%';
+                if (securityMetric) securityMetric.style.width = '0%';
+            }
+
+            nextLevel() {
+                if (this.currentLevel < 4) {
+                    this.currentLevel++;
+                    const nextBtn = document.getElementById('nextBtn');
+                    if (nextBtn) nextBtn.style.display = 'none';
+                    this.initializeLevel();
+                }
+            }
+
+            showMessage(title, text) {
+                const messageTitle = document.getElementById('messageTitle');
+                const messageText = document.getElementById('messageText');
+                const messageOverlay = document.getElementById('messageOverlay');
+
+                if (messageTitle) messageTitle.textContent = title;
+                if (messageText) messageText.textContent = text;
+                if (messageOverlay) messageOverlay.style.display = 'flex';
+            }
+
+            hideMessage() {
+                const messageOverlay = document.getElementById('messageOverlay');
+                if (messageOverlay) messageOverlay.style.display = 'none';
+            }
+        }
+
+        let simulator = null;
+
+        function startSimulation() {
+            if (simulator) {
+                simulator.startSimulation();
+            }
+        }
+
+        function autoConnect() {
+            if (simulator) {
+                simulator.autoConnect();
+            }
+        }
+
+        function clearNetwork() {
+            if (simulator) {
+                simulator.clearNetwork();
+            }
+        }
+
+        function nextLevel() {
+            if (simulator) {
+                simulator.nextLevel();
+            }
+        }
+
+        function hideMessage() {
+            if (simulator) {
+                simulator.hideMessage();
+            }
+        }
+
+        function initializeSimulator() {
+            try {
+                simulator = new NetworkSimulator();
+                console.log('Network Simulator initialized successfully');
+            } catch (error) {
+                console.error('Error initializing simulator:', error);
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initializeSimulator);
+        } else {
+            initializeSimulator();
+        }
+    </script>
+</body>
+</html>
